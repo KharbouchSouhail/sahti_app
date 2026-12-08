@@ -12,3 +12,5 @@ uploads
 next-env.d.ts
 .vercel
 *.tsbuildinfo
+.env*.local
+!.env.example
