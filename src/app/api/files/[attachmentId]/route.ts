@@ -1,9 +1,8 @@
-import fs from 'node:fs/promises';
 import { NextResponse } from 'next/server';
 import { ApiError, handle, requireUser } from '@/lib/api';
 import { prisma } from '@/lib/prisma';
 import { getActiveGrant } from '@/lib/access';
-import { resolveStoragePath } from '@/lib/storage';
+import { readUpload } from '@/lib/storage';
 import { logAudit } from '@/lib/audit';
 
 export const runtime = 'nodejs';
@@ -53,7 +52,7 @@ export async function GET(request: Request, { params }: { params: { attachmentId
 
     let buffer: Buffer;
     try {
-      buffer = await fs.readFile(resolveStoragePath(attachment.storagePath));
+      buffer = await readUpload(attachment.storagePath);
     } catch {
       throw new ApiError('NOT_FOUND', 404);
     }

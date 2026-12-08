@@ -253,23 +253,42 @@ async function seedAiReviewConsultation(input: {
 async function main() {
   console.log('Seed Sehhati…');
 
-  await prisma.auditLog.deleteMany();
-  await prisma.notification.deleteMany();
-  await prisma.recorderSession.deleteMany();
-  await prisma.processingJob.deleteMany();
-  await prisma.aiExtraction.deleteMany();
-  await prisma.transcript.deleteMany();
-  await prisma.recording.deleteMany();
-  await prisma.recordingConsent.deleteMany();
-  await prisma.accessGrant.deleteMany();
-  await prisma.claimCode.deleteMany();
-  await prisma.patientLinkToken.deleteMany();
-  await prisma.attachment.deleteMany();
-  await prisma.prescription.deleteMany();
-  await prisma.consultation.deleteMany();
-  await prisma.patient.deleteMany();
-  await prisma.doctor.deleteMany();
-  await prisma.user.deleteMany();
+  const demoEmails = ['dr.alami@demo.ma', 'dr.benani@demo.ma', 'ahmed@demo.ma', 'salma@demo.ma'];
+  const existingDemoUsers = await prisma.user.count({
+    where: { email: { in: demoEmails } },
+  });
+  const reset = process.env.SEED_RESET === '1';
+
+  // Seed idempotent : si les comptes de démo existent déjà, on ne touche à rien.
+  // La remise à zéro n'a lieu que si SEED_RESET=1 est demandé explicitement.
+  if (existingDemoUsers > 0 && !reset) {
+    console.log(
+      `Données de démonstration déjà présentes (${existingDemoUsers}/${demoEmails.length}) — seed ignoré. ` +
+        'Utilisez SEED_RESET=1 pour réinitialiser.'
+    );
+    return;
+  }
+
+  if (reset) {
+    console.log('SEED_RESET=1 : suppression des données existantes…');
+    await prisma.auditLog.deleteMany();
+    await prisma.notification.deleteMany();
+    await prisma.recorderSession.deleteMany();
+    await prisma.processingJob.deleteMany();
+    await prisma.aiExtraction.deleteMany();
+    await prisma.transcript.deleteMany();
+    await prisma.recording.deleteMany();
+    await prisma.recordingConsent.deleteMany();
+    await prisma.accessGrant.deleteMany();
+    await prisma.claimCode.deleteMany();
+    await prisma.patientLinkToken.deleteMany();
+    await prisma.attachment.deleteMany();
+    await prisma.prescription.deleteMany();
+    await prisma.consultation.deleteMany();
+    await prisma.patient.deleteMany();
+    await prisma.doctor.deleteMany();
+    await prisma.user.deleteMany();
+  }
 
   const passwordHash = bcrypt.hashSync(PASSWORD, 12);
 

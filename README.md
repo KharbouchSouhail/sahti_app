@@ -188,13 +188,17 @@ Prérequis : Node.js 20+, PostgreSQL 14+ (testé avec PostgreSQL 17).
 3. Renseignez `.env` :
 
    ```env
-   DATABASE_URL="postgresql://postgres@localhost:5433/sehhati?schema=public"
+   # Neon : Dashboard > Connect
+   DATABASE_URL="<URL pooled — host avec -pooler, ?sslmode=require>"
+   DIRECT_URL="<URL directe — sans -pooler, ?sslmode=require>"
    NEXTAUTH_URL="http://localhost:3000"
-   NEXTAUTH_SECRET="remplacez-par-openssl-rand-base64-32"
    NEXT_PUBLIC_APP_URL="http://localhost:3000"
+   AUTH_TRUST_HOST="true"
+   NEXTAUTH_SECRET="<node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\">"
+   AUTH_SECRET="<même valeur que NEXTAUTH_SECRET>"
    ```
 
-   > Le projet a été développé avec une instance PostgreSQL locale sur le port **5433** en authentification `trust` (`postgres@localhost:5433/sehhati`). Adaptez l’URL à votre installation.
+   > La base de référence est **Neon PostgreSQL**. `DATABASE_URL` (pooled) sert à l’application, `DIRECT_URL` (directe) aux migrations Prisma. Pour un PostgreSQL local, remplacez simplement ces deux valeurs.
 
 4. Installez, migrez et alimentez la base :
 
@@ -219,6 +223,10 @@ npm run build
 npm run start
 ```
 
+### Déploiement Vercel + Neon
+
+Voir **[DEPLOY.md](./DEPLOY.md)** : import GitHub, variables d’environnement, Vercel Blob, URL NextAuth et checklist de test.
+
 ---
 
 ## Comptes de démonstration
@@ -227,14 +235,14 @@ Mot de passe commun : **`Demo1234!`**
 
 | Rôle | E-mail | Nom |
 | --- | --- | --- |
-| Médecin | `dr.alami@demo.ma` | Dr. Youssef Alami — Cardiologie |
-| Médecin | `dr.benani@demo.ma` | Dr. Salma Benani — Médecine générale |
+| Médecin | `dr.alami@demo.ma` | Dr. Youssef Alami — Médecine générale (Casablanca) |
+| Médecin | `dr.benani@demo.ma` | Dr. Salma Benani — Cardiologie (Rabat) |
 | Patient | `ahmed@demo.ma` | Ahmed Benali (6 consultations liées) |
 | Patient | `salma@demo.ma` | Salma Idrissi (1 consultation liée) |
 
 Le seed crée aussi des brouillons, des consultations terminées non liées et des pièces jointes PDF de démonstration dans `uploads/seed/`.
 
-Pour recréer les données : `npm run db:seed` (le script est idempotent et remet les comptes de démo à zéro).
+Seed **idempotent** : si les comptes de démo existent déjà, `npm run db:seed` ne fait rien. Pour réinitialiser explicitement (destructif), lancer `SEED_RESET=1 npm run db:seed`.
 
 ---
 
@@ -313,7 +321,7 @@ Pour recréer les données : `npm run db:seed` (le script est idempotent et reme
 - **Fichiers** : avec un grant `FULL` actif, un médecin peut lire les pièces jointes du patient (journal `FILE_DOWNLOADED`).
 - **Cloisonnement des rôles** : middleware + vérification serveur à chaque route API ; chaque requête vérifie la propriété de la ressource (`doctorId`, `patientId`).
 - **Journal d’audit** : création, modification, fin de consultation, génération de code, succès/échec de liaison, ouverture/fermeture d’accès (`ACCESS_GRANTED`, `ACCESS_REVOKED`, `ACCESS_EXPIRED_ATTEMPT`), consultations de dossier (`PATIENT_FILE_VIEWED`), liaisons via grant (`LINK_VIA_GRANT`).
-- **Fichiers** : jamais servis depuis `/public` ; téléchargement via `/api/files/[id]` avec contrôle d’accès.
+- **Fichiers** : jamais servis depuis `/public` ; téléchargement via `/api/files/[id]` avec contrôle d’accès. Pièces jointes limitées à **4 Mo**. Stockage abstrait (`StorageService`) : Vercel Blob **privé** si `BLOB_READ_WRITE_TOKEN` est défini, sinon `uploads/` local.
 - **Mots de passe** : bcrypt (12 rounds), jamais renvoyés par l’API.
 - En production : HTTPS obligatoire, `NEXTAUTH_SECRET` robuste, sauvegardes chiffrées, stockage objet privé, rate limiting distribué (Redis).
 
@@ -321,10 +329,14 @@ Pour recréer les données : `npm run db:seed` (le script est idempotent et reme
 
 | Variable | Rôle |
 | --- | --- |
-| `DATABASE_URL` | Connexion PostgreSQL |
+| `DATABASE_URL` | Connexion PostgreSQL applicative (Neon **pooled**, `-pooler`, `?sslmode=require`) |
+| `DIRECT_URL` | Connexion directe (Neon sans `-pooler`) utilisée par les migrations Prisma |
 | `NEXTAUTH_URL` | URL publique de l’application |
 | `NEXTAUTH_SECRET` | Secret de signature JWT (`openssl rand -base64 32`) |
+| `AUTH_SECRET` | Doit avoir la même valeur que `NEXTAUTH_SECRET` |
+| `AUTH_TRUST_HOST` | `true` derrière un proxy (Vercel) |
 | `NEXT_PUBLIC_APP_URL` | URL publique utilisée côté client |
+| `BLOB_READ_WRITE_TOKEN` | Optionnel — active le stockage Vercel Blob **privé** pour les pièces jointes ; sinon `uploads/` local |
 | `REDIS_URL` | Optionnel — notifications BullMQ pour la file IA |
 | `INLINE_JOBS` | `1` (défaut sans Redis) : jobs IA exécutés par l’app ; `0` avec un worker dédié |
 | `STT_PROVIDER` | `mock` (défaut) \| `ai-service` \| `openai` |
@@ -350,7 +362,8 @@ prisma/
                           AccessGrant (portée VITALS/FULL, TTL, révocation),
                           RecordingConsent, Recording, Transcript, AiExtraction,
                           ProcessingJob, RecorderSession
-  migrations/             init, access_grants, ai_consultation
+  migrations/             init, access_grants, ai_consultation,
+                          processing_job_nullable_consultation
   seed.ts                 données de démonstration (dont 2 consultations AI_REVIEW)
 public/                   logo, icônes PWA, manifest
 src/
